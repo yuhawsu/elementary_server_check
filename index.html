@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서버 보안 점검 결과</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #626b7a; --line: #e2e5ea;
+    --fail: #d93636; --fail-bg: #fdecec; --warn: #b56b00; --warn-bg: #fff4e0;
+    --pass: #1f8a4c; --pass-bg: #e7f6ed; --info: #5b6575; --info-bg: #eef0f3;
+    --accent: #2f5bd3; --code-bg: #1e2430; --code-text: #e8ecf3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --card: #1d2129; --text: #e6e9ef; --muted: #9aa3b2; --line: #2e333d;
+      --fail: #ff6b6b; --fail-bg: #3a1f22; --warn: #f0a83a; --warn-bg: #3a2e1a;
+      --pass: #4fc27f; --pass-bg: #1b3326; --info: #9aa3b2; --info-bg: #262b34;
+      --accent: #7c9cff; --code-bg: #0e1116; --code-text: #e8ecf3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; line-height: 1.6; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+
+  /* 업로드 */
+  #drop { border: 2px dashed var(--line); text-align: center; padding: 32px 16px; cursor: pointer; transition: border-color .15s; }
+  #drop.over, #drop:hover { border-color: var(--accent); }
+  #drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--text);
+         border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .privacy { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  #error { color: var(--fail); margin-top: 12px; display: none; }
+
+  /* 요약 */
+  .summary { display: grid; grid-template-columns: 160px 1fr; gap: 20px; align-items: center; }
+  .score { text-align: center; }
+  .score b { display: block; font-size: 52px; line-height: 1; }
+  .score span { color: var(--muted); font-size: 14px; }
+  .grade { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .chip { border-radius: 999px; padding: 3px 12px; font-size: 14px; font-weight: 600; }
+  .meta { font-size: 13px; color: var(--muted); }
+
+  /* 항목 */
+  .item { margin-top: 12px; border-left: 4px solid var(--info); }
+  .item.fail { border-left-color: var(--fail); }
+  .item.warn { border-left-color: var(--warn); }
+  .item.pass { border-left-color: var(--pass); }
+  .item-head { display: flex; gap: 10px; align-items: flex-start; }
+  .badge { flex: none; border-radius: 6px; padding: 2px 8px; font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .fail .badge, .chip.fail { background: var(--fail-bg); color: var(--fail); }
+  .warn .badge, .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .pass .badge, .chip.pass { background: var(--pass-bg); color: var(--pass); }
+  .skip .badge, .unknown .badge, .chip.info { background: var(--info-bg); color: var(--info); }
+  .item h3 { font-size: 16px; margin: 0; }
+  .detail { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  ul.found { margin: 10px 0 0; padding-left: 20px; font-size: 13px; font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+  .section-label { font-weight: 700; font-size: 14px; margin: 14px 0 4px; }
+  .why { font-size: 14px; margin: 0; }
+  .alert { background: var(--warn-bg); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-top: 10px; }
+  pre { position: relative; background: var(--code-bg); color: var(--code-text); border-radius: 8px;
+        padding: 12px 70px 12px 12px; margin: 6px 0 0; font-size: 13px; overflow-x: auto; white-space: pre; }
+  pre .copy { position: absolute; top: 8px; right: 8px; font-size: 12px; padding: 3px 8px;
+              background: #2f3644; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  details summary { cursor: pointer; color: var(--muted); margin-top: 20px; }
+  .pass-list .item { padding: 12px 16px; }
+  .steps li { margin-bottom: 8px; }
+  code.inline { background: var(--info-bg); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+  .hidden { display: none; }
+  @media (max-width: 560px) {
+    .summary { grid-template-columns: 1fr; }
+    .score b { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔒 초보자용 서버 보안 점검</h1>
+  <p class="sub">점검 스크립트가 만든 <code class="inline">scan_result.json</code> 파일을 올리면, 무엇이 위험한지와 고치는 방법을 알려드립니다.</p>
+
+  <!-- 업로드 -->
+  <section id="upload-section">
+    <div id="drop" class="card" tabindex="0">
+      <strong>📄 scan_result.json 파일을 여기에 끌어다 놓으세요</strong>
+      <span class="meta">또는 아래 버튼으로 선택하세요</span>
+      <div class="row">
+        <button class="btn primary" id="pick">파일 선택</button>
+        <button class="btn" id="demo">예시 결과 보기</button>
+      </div>
+      <input type="file" id="file" accept=".json,application/json" class="hidden">
+      <p class="privacy">🔐 파일은 내 브라우저 안에서만 읽고, 어디에도 전송되지 않습니다.</p>
+      <p id="error"></p>
+    </div>
+  </section>
+
+  <!-- 결과 -->
+  <section id="result" class="hidden">
+    <h2>점검 결과</h2>
+    <div class="card summary">
+      <div class="score"><b id="score">-</b><span>/ 100점</span></div>
+      <div>
+        <div class="grade" id="grade"></div>
+        <div class="counts" id="counts"></div>
+        <div class="meta" id="meta"></div>
+      </div>
+    </div>
+
+    <div id="problems"></div>
+
+    <details id="pass-wrap">
+      <summary id="pass-title"></summary>
+      <div class="pass-list" id="passes"></div>
+    </details>
+
+    <div class="row" style="justify-content:flex-start;margin-top:20px">
+      <button class="btn" id="again">다른 파일 올리기</button>
+    </div>
+  </section>
+
+  <!-- 사용 방법 -->
+  <section>
+    <h2>사용 방법</h2>
+    <div class="card">
+      <ol class="steps">
+        <li>서버(Ubuntu)의 SSH 창에 아래 명령을 붙여넣습니다. 최신 점검 스크립트를 받아서 바로 실행하며, 서버 설정은 바꾸지 않고 <b>읽기만</b> 합니다.
+          <pre>curl -fsSL https://raw.githubusercontent.com/yuhawsu/elementary_server_check/main/server_check.py -o server_check.py && sudo python3 server_check.py</pre></li>
+        <li>만들어진 <code class="inline">scan_result.json</code>을 내 컴퓨터로 내려받아 이 페이지에 올립니다.</li>
+        <li>위험 항목을 고친 뒤 다시 검사해서 ✅로 바뀌는지 확인합니다.</li>
+      </ol>
+    </div>
+
+    <h2>자주 겪는 문제</h2>
+    <div class="card">
+      <p class="section-label">sudo가 "I'm sorry ... I'm afraid I can't do that"으로 거부돼요</p>
+      <p class="why">브라우저 SSH 창의 임시 접속 키가 만료되면서 관리자 권한이 빠진 경우가 많습니다. SSH 창을 닫고 다시 접속하세요.</p>
+      <p class="section-label">새 버전을 올렸는데 예전 결과가 나와요</p>
+      <p class="why">브라우저 SSH로 같은 이름의 파일을 올리면 덮어쓰지 않고 <code class="inline">server_check_(1).py</code>처럼 다른 이름으로 저장됩니다. <code class="inline">ls -la</code>로 확인하고 이름을 바꿔 주세요.</p>
+      <p class="section-label">이 도구가 확인하지 못하는 것</p>
+      <p class="why">클라우드 콘솔의 방화벽 규칙(GCP 방화벽, AWS 보안 그룹), Supabase 같은 외부 서비스의 접근 설정, 피싱 메일은 서버 안에서 볼 수 없습니다. 콘솔에서 직접 확인하세요.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+// ------------------------------------------------------------
+// 항목별 설명 (점검 스크립트의 id와 짝을 이룹니다)
+// ------------------------------------------------------------
+const GUIDE = {
+  ssh_root_login: {
+    title: "SSH root 로그인",
+    why: "root는 서버의 모든 권한을 가진 계정이라 공격자가 가장 먼저 노립니다. root로 바로 들어올 수 있으면 비밀번호 하나만 뚫려도 서버 전체를 빼앗깁니다.",
+    fix: "root 로그인을 막고, 일반 계정으로 접속한 뒤 필요할 때만 sudo를 쓰세요.",
+    cmd: `echo "PermitRootLogin no" | sudo tee /etc/ssh/sshd_config.d/00-security.conf
+sudo sshd -t && sudo systemctl restart ssh`,
+  },
+  ssh_password_auth: {
+    title: "SSH 비밀번호 로그인",
+    why: "인터넷에 연결된 서버에는 몇 분 안에 비밀번호를 자동으로 대입하는 봇이 찾아옵니다. 2026년 SSHStalker 봇넷은 이 방법으로 약 7,000대의 리눅스 서버를 감염시켰습니다.",
+    fix: "비밀번호 대신 SSH 키로만 로그인하게 하세요. GCP의 브라우저 SSH는 이미 키를 쓰므로 바꿔도 접속에 문제가 없습니다.",
+    alert: "⚠️ 직접 비밀번호로 접속하고 있었다면, 먼저 SSH 키를 등록하고 키로 접속되는지 확인한 뒤에 바꾸세요.",
+    cmd: `echo "PasswordAuthentication no" | sudo tee /etc/ssh/sshd_config.d/00-no-password.conf
+sudo sshd -t && sudo systemctl restart ssh`,
+  },
+  firewall: {
+    title: "서버 방화벽",
+    why: "방화벽은 허락한 포트 말고는 모두 막아주는 문입니다. 꺼져 있으면 실수로 켠 프로그램이 그대로 인터넷에 노출됩니다. Docker가 연 포트는 방화벽을 무시하니 함께 확인하세요.",
+    fix: "SSH를 먼저 허용한 다음 방화벽을 켜세요. 순서가 바뀌면 서버에 다시 접속할 수 없습니다.",
+    alert: "⚠️ 반드시 첫 번째 줄(allow OpenSSH)을 먼저 실행하세요. 그냥 enable부터 하면 SSH 접속이 끊깁니다.",
+    cmd: `sudo ufw allow OpenSSH
+sudo ufw enable
+sudo ufw status`,
+  },
+  open_ports: {
+    title: "외부에 열린 포트",
+    why: "열린 포트마다 공격자가 두드릴 수 있는 문이 하나씩 늘어납니다. 개발하면서 잠깐 띄운 서버(3000, 5000, 8080번 등)를 그대로 두는 경우가 많습니다.",
+    fix: "필요 없는 프로그램은 끄고, 서버 안에서만 쓰는 프로그램은 127.0.0.1(내부 전용)로 실행하세요. 외부에 꼭 필요하면 Nginx 뒤로 옮기세요.",
+    cmd: `sudo ss -tulnp            # 어떤 프로그램이 어떤 포트를 쓰는지 확인
+sudo ufw deny 포트번호     # 외부 접속 막기 (예: sudo ufw deny 3000)`,
+  },
+  docker_ports: {
+    title: "Docker 공개 포트",
+    why: "Docker에서 -p 6379:6379처럼 포트를 열면 ufw 방화벽 규칙을 무시하고 전 세계에 공개됩니다. 방화벽이 켜져 있어서 안전하다고 착각하기 쉬운 대표적인 함정입니다.",
+    fix: "내부에서만 쓰는 컨테이너는 포트 앞에 127.0.0.1을 붙이세요. 컨테이너끼리 통신만 한다면 ports 설정을 아예 지워도 됩니다.",
+    cmd: `# docker-compose.yml 수정 예시
+ports:
+  - "127.0.0.1:6379:6379"   # 원래: "6379:6379"
+
+docker compose up -d       # 수정 후 다시 실행`,
+  },
+  exposed_db: {
+    title: "외부에 열린 데이터베이스",
+    why: "인증 없는 데이터베이스는 자동 스캐너가 몇 시간 안에 찾아냅니다. 실제 실험에서 인터넷에 열어둔 MongoDB가 2시간 54분 만에 삭제되고 몸값 요구 메시지가 남았습니다.",
+    fix: "데이터베이스는 서버 안(127.0.0.1)에서만 접속되게 바꾸고, 반드시 비밀번호를 설정하세요.",
+    cmd: `# MySQL     : /etc/mysql/mysql.conf.d/mysqld.cnf  →  bind-address = 127.0.0.1
+# PostgreSQL: postgresql.conf                      →  listen_addresses = 'localhost'
+# MongoDB   : /etc/mongod.conf                     →  bindIp: 127.0.0.1
+# Redis     : /etc/redis/redis.conf                →  bind 127.0.0.1  /  protected-mode yes
+sudo systemctl restart 서비스이름   # 예: sudo systemctl restart redis-server`,
+  },
+  sensitive_files: {
+    title: "민감 파일 (.env, 키 파일)",
+    why: ".env에는 DB 비밀번호와 API 키가 들어 있습니다. 공격자들은 '/.env'와 '.env.bak' 주소를 자동으로 찾아다니며, 2026년에는 1,200만 개 IP에서 노출된 .env 파일이 발견됐습니다.",
+    fix: "민감 파일은 나만 읽을 수 있게 권한을 바꾸고, 웹 폴더(/var/www 등) 밖으로 옮기세요. 백업 파일은 지우세요. 이미 노출됐을 수 있는 키는 새로 발급받으세요.",
+    cmd: `chmod 600 /경로/.env          # 나만 읽고 쓸 수 있게
+rm /경로/.env.bak              # 필요 없는 백업 파일 삭제
+mv /var/www/html/.env ~/myapp/ # 웹 폴더 밖으로 이동`,
+  },
+  security_updates: {
+    title: "보안 업데이트",
+    why: "최근 클라우드 침해의 가장 큰 원인은 패치하지 않은 소프트웨어입니다. 롯데카드 정보 유출도 2017년에 패치가 나온 취약점을 업데이트하지 않은 서버 한 대에서 시작됐습니다.",
+    fix: "지금 업데이트하고, 자동 보안 업데이트를 켜 두세요.",
+    cmd: `sudo apt update && sudo apt upgrade -y
+sudo apt install -y unattended-upgrades   # 자동 보안 업데이트`,
+  },
+  accounts: {
+    title: "계정",
+    why: "appuser, test, admin처럼 튜토리얼이나 AI 예시에 흔한 계정 이름은 공격 봇이 가장 먼저 시도하는 목록에 들어 있습니다. 비밀번호가 빈 계정은 누구나 들어올 수 있습니다.",
+    fix: "쓰지 않는 계정은 지우거나 잠그고, 새 계정은 흔하지 않은 이름으로 만드세요.",
+    cmd: `sudo passwd -l 계정이름      # 계정 잠그기
+sudo userdel -r 계정이름     # 계정 삭제 (홈 폴더 포함)`,
+  },
+  debug_mode: {
+    title: "디버그 모드",
+    why: "디버그 모드는 에러가 나면 코드, 설정값, 환경 변수를 화면에 그대로 보여줍니다. Flask 디버거는 브라우저에서 파이썬 코드까지 실행할 수 있어 서버를 통째로 빼앗길 수 있습니다.",
+    fix: "실제로 공개하는 서버에서는 디버그를 끄고, 개발용 서버 대신 배포용 서버(gunicorn 등)를 쓰세요.",
+    cmd: `# .env 예시
+FLASK_DEBUG=0
+DJANGO_DEBUG=False
+NODE_ENV=production
+
+# Flask를 배포용 서버로 실행
+pip install gunicorn
+gunicorn -b 127.0.0.1:8000 app:app`,
+  },
+  admin_pages: {
+    title: "관리 페이지 노출",
+    why: "phpMyAdmin 같은 DB 관리 도구가 외부에 열려 있으면, 관리자 비밀번호만 맞히면 악성코드 없이도 데이터를 통째로 내려받을 수 있습니다. 2026년 국내 침해사고에서 실제로 이런 사례가 확인됐습니다.",
+    fix: "쓰지 않으면 지우세요. 써야 한다면 외부 접근을 막고 SSH 터널로만 접속하세요.",
+    cmd: `sudo apt remove phpmyadmin     # 사용하지 않으면 삭제
+
+# 내 컴퓨터에서 SSH 터널로만 접속하기
+ssh -L 8080:localhost:80 사용자@서버IP
+# → 브라우저에서 http://localhost:8080/phpmyadmin`,
+  },
+  webshell: {
+    title: "웹쉘 의심 파일",
+    why: "웹쉘은 해커가 서버를 원격 조종하려고 심어두는 파일입니다. SK텔레콤 해킹에서도 웹쉘이 쓰였고, 점검 항목에서 빠져 있어 오랫동안 발견되지 않았습니다.",
+    fix: "직접 만든 파일인지 먼저 확인하세요. 모르는 파일이라면 이미 침입당했을 수 있으니, 서버의 모든 비밀번호와 키를 바꾸고 새 서버로 다시 만드는 것이 가장 안전합니다.",
+    alert: "⚠️ 오탐일 수도 있습니다. 파일을 열어 내가 작성한 코드인지 먼저 확인하세요.",
+    cmd: `cat 의심파일경로                              # 내용 확인
+sudo grep "의심파일이름" /var/log/nginx/access.log  # 누가 접속했는지 확인`,
+  },
+  weak_passwords: {
+    title: "예시·약한 비밀번호",
+    why: "changeme, password, postgres 같은 비밀번호는 튜토리얼에 그대로 나와 있어 공격 봇의 사전 목록 맨 앞에 있습니다.",
+    fix: "무작위로 만든 긴 비밀번호로 바꾸세요. 설정 파일뿐 아니라 실제 DB 계정의 비밀번호도 함께 바꿔야 합니다.",
+    cmd: `openssl rand -base64 24    # 안전한 무작위 비밀번호 만들기`,
+  },
+  frontend_secrets: {
+    title: "프론트엔드 코드의 비밀 키",
+    why: "브라우저로 보내는 JavaScript는 누구나 열어볼 수 있습니다. AI로 만든 앱을 조사했더니 4개 중 1개꼴로 DB 전체 권한 키를 브라우저에 그대로 보내고 있었습니다.",
+    fix: "비밀 키는 서버 쪽 코드로 옮기고, 노출된 키는 해당 서비스 대시보드에서 즉시 폐기한 뒤 새로 발급받으세요. NEXT_PUBLIC_, VITE_로 시작하는 변수에는 비밀 값을 넣으면 안 됩니다.",
+    cmd: `# 잘못된 예 (브라우저에 공개됨)
+NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY=...
+
+# 올바른 예 (서버에서만 사용)
+SUPABASE_SERVICE_ROLE_KEY=...`,
+  },
+};
+
+const STATUS = {
+  fail:    { label: "위험", cls: "fail" },
+  warn:    { label: "주의", cls: "warn" },
+  unknown: { label: "확인 불가", cls: "unknown" },
+  skip:    { label: "해당 없음", cls: "skip" },
+  pass:    { label: "안전", cls: "pass" },
+};
+const ORDER = { fail: 0, warn: 1, unknown: 2, pass: 3, skip: 4 };
+const SEV = { high: 0, medium: 1, low: 2, info: 3 };
+
+// 예시 데이터 (발표 시연용)
+const DEMO = {
+  tool: "beginner-server-check", version: "0.2", scanned_at: "2026-11-30T10:00:00",
+  os: "Ubuntu 26.04 LTS", cloud: "GCP", run_as_root: true, scanned_files: 812,
+  results: [
+    { id: "ssh_root_login", status: "pass", severity: "high", detail: "root SSH 로그인이 막혀 있습니다." },
+    { id: "ssh_password_auth", status: "fail", severity: "high", detail: "SSH 비밀번호 로그인이 켜져 있어 무차별 대입 공격에 노출됩니다." },
+    { id: "firewall", status: "warn", severity: "high", detail: "방화벽(ufw)은 켜져 있지만, Docker가 공개한 포트는 방화벽 규칙을 무시하고 열려 있습니다.", items: ["redis:6379"] },
+    { id: "open_ports", status: "warn", severity: "medium", detail: "외부에서 접속 가능한 포트가 있습니다. 꼭 필요한 포트인지 확인하세요.", items: ["3000 (node)"] },
+    { id: "docker_ports", status: "warn", severity: "medium", detail: "Docker 컨테이너 포트가 모든 네트워크에 공개되어 있습니다.", items: ["redis (redis:7) → 6379"] },
+    { id: "exposed_db", status: "fail", severity: "high", detail: "데이터베이스가 외부 인터넷에서 접속 가능한 상태입니다.", items: ["Redis - Docker 컨테이너 redis 포트 6379"] },
+    { id: "sensitive_files", status: "fail", severity: "high", detail: "비밀 정보가 담긴 파일이 노출될 수 있는 위치나 권한으로 저장되어 있습니다.", items: ["/var/www/html/.env - 웹에 공개되는 폴더 안에 있음 (권한 644)", "/home/dev/myapp/.env.bak - .env 백업 파일"] },
+    { id: "security_updates", status: "pass", severity: "high", detail: "대기 중인 보안 업데이트가 없습니다." },
+    { id: "accounts", status: "warn", severity: "medium", detail: "공격자가 무차별 대입에 자주 쓰는 계정 이름이 있습니다.", items: ["appuser - 튜토리얼/AI 예시에 자주 나와 공격자가 먼저 시도하는 이름"] },
+    { id: "debug_mode", status: "fail", severity: "high", detail: "디버그 모드가 켜진 설정이 있습니다.", items: ["/home/dev/myapp/app.py (줄 42)"] },
+    { id: "admin_pages", status: "pass", severity: "medium", detail: "외부에 노출된 관리 도구를 찾지 못했습니다." },
+    { id: "webshell", status: "pass", severity: "medium", detail: "웹쉘 의심 파일을 찾지 못했습니다." },
+    { id: "weak_passwords", status: "fail", severity: "high", detail: "튜토리얼 예시처럼 쉬운 비밀번호가 설정 파일에 있습니다.", items: ["/home/dev/myapp/docker-compose.yml (줄 12)"] },
+    { id: "frontend_secrets", status: "pass", severity: "medium", detail: "프론트엔드 코드에서 비밀 키를 찾지 못했습니다." },
+  ],
+};
+
+// ------------------------------------------------------------
+// 화면 만들기 (JSON 내용은 모두 textContent로 넣어 스크립트가 실행되지 않게 함)
+// ------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function calcScore(results) {
+  let score = 100;
+  for (const r of results) {
+    if (r.status === "fail") score -= r.severity === "high" ? 10 : 6;
+    else if (r.status === "warn") score -= r.severity === "high" ? 5 : 3;
+  }
+  return Math.max(0, score);
+}
+
+function gradeText(score, fails) {
+  if (fails === 0 && score === 100) return "👍 아주 좋아요! 발견된 위험이 없습니다.";
+  if (fails === 0) return "🙂 괜찮아요. 주의 항목만 확인해 주세요.";
+  if (score >= 60) return "⚠️ 고쳐야 할 위험 항목이 있습니다.";
+  return "🚨 위험해요! 아래 항목을 먼저 고쳐 주세요.";
+}
+
+function codeBlock(text) {
+  const pre = el("pre");
+  pre.appendChild(document.createTextNode(text));
+  const btn = el("button", "copy", "복사");
+  btn.onclick = () => {
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = "복사됨";
+      setTimeout(() => (btn.textContent = "복사"), 1500);
+    }).catch(() => (btn.textContent = "직접 복사하세요"));
+  };
+  pre.appendChild(btn);
+  return pre;
+}
+
+function itemCard(r, withGuide) {
+  const st = STATUS[r.status] || STATUS.unknown;
+  const g = GUIDE[r.id] || { title: r.id };
+  const card = el("div", `card item ${st.cls}`);
+  const head = el("div", "item-head");
+  head.appendChild(el("span", "badge", st.label));
+  const box = el("div");
+  box.appendChild(el("h3", null, g.title));
+  box.appendChild(el("p", "detail", r.detail || ""));
+  head.appendChild(box);
+  card.appendChild(head);
+
+  if (Array.isArray(r.items) && r.items.length) {
+    const ul = el("ul", "found");
+    r.items.forEach((i) => ul.appendChild(el("li", null, String(i))));
+    if (r.items_truncated) ul.appendChild(el("li", null, `... 외 ${r.items_truncated - r.items.length}개`));
+    card.appendChild(ul);
+  }
+  if (withGuide && g.why) {
+    card.appendChild(el("p", "section-label", "왜 위험한가요?"));
+    card.appendChild(el("p", "why", g.why));
+    card.appendChild(el("p", "section-label", "이렇게 고치세요"));
+    card.appendChild(el("p", "why", g.fix));
+    if (g.alert) card.appendChild(el("div", "alert", g.alert));
+    if (g.cmd) card.appendChild(codeBlock(g.cmd));
+  }
+  return card;
+}
+
+function render(data) {
+  if (!data || !Array.isArray(data.results)) throw new Error("점검 결과 파일 형식이 아닙니다.");
+  const results = data.results.slice().sort((a, b) =>
+    (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9));
+
+  const count = (s) => results.filter((r) => r.status === s).length;
+  const fails = count("fail"), warns = count("warn"), passes = count("pass");
+  const score = calcScore(results);
+
+  $("score").textContent = score;
+  $("score").style.color = fails ? "var(--fail)" : warns ? "var(--warn)" : "var(--pass)";
+  $("grade").textContent = gradeText(score, fails);
+
+  const counts = $("counts");
+  counts.replaceChildren(
+    el("span", "chip fail", `위험 ${fails}`),
+    el("span", "chip warn", `주의 ${warns}`),
+    el("span", "chip pass", `안전 ${passes}`),
+  );
+  if (count("unknown")) counts.appendChild(el("span", "chip info", `확인 불가 ${count("unknown")}`));
+
+  const metaParts = [data.os, data.cloud ? `${data.cloud} 서버` : null,
+    data.scanned_at ? `검사 시각 ${String(data.scanned_at).replace("T", " ")}` : null,
+    data.version ? `스크립트 v${data.version}` : null].filter(Boolean);
+  $("meta").textContent = metaParts.join(" · ");
+  if (data.run_as_root === false) $("meta").textContent += " · ⚠️ sudo 없이 실행되어 일부 항목을 확인하지 못했습니다.";
+
+  const problems = $("problems");
+  problems.replaceChildren();
+  const bad = results.filter((r) => r.status === "fail" || r.status === "warn" || r.status === "unknown");
+  if (bad.length) {
+    problems.appendChild(el("h2", null, "확인이 필요한 항목"));
+    bad.forEach((r) => problems.appendChild(itemCard(r, r.status !== "unknown")));
+  }
+
+  const good = results.filter((r) => r.status === "pass" || r.status === "skip");
+  $("pass-title").textContent = `✅ 안전·해당 없음 항목 ${good.length}개 보기`;
+  $("passes").replaceChildren(...good.map((r) => itemCard(r, false)));
+  $("pass-wrap").open = bad.length === 0;
+
+  $("upload-section").classList.add("hidden");
+  $("result").classList.remove("hidden");
+  window.scrollTo({ top: 0 });
+}
+
+function showError(msg) {
+  $("error").textContent = "❌ " + msg;
+  $("error").style.display = "block";
+}
+
+function loadFile(file) {
+  $("error").style.display = "none";
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) return showError("파일이 너무 큽니다 (5MB 이하만 가능).");
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { render(JSON.parse(reader.result)); }
+    catch (e) { showError("파일을 읽지 못했습니다. server_check.py가 만든 scan_result.json인지 확인하세요."); }
+  };
+  reader.readAsText(file, "utf-8");
+}
+
+const drop = $("drop");
+$("pick").onclick = (e) => { e.stopPropagation(); $("file").click(); };
+$("file").onchange = (e) => loadFile(e.target.files[0]);
+$("demo").onclick = (e) => { e.stopPropagation(); render(DEMO); };
+$("again").onclick = () => {
+  $("result").classList.add("hidden");
+  $("upload-section").classList.remove("hidden");
+  $("file").value = "";
+};
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault(); drop.classList.remove("over");
+  loadFile(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>
