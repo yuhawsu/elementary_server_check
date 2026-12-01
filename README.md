@@ -19,12 +19,20 @@ curl -fsSL https://raw.githubusercontent.com/yuhawsu/elementary_server_check/mai
 
 ## 결과 보기
 
-1. SSH 창의 **파일 다운로드**로 `/home/내아이디/scan_result.json`을 내려받습니다.
-2. [결과 보기 페이지](https://yuhawsu.github.io/elementary_server_check/)에 파일을 올립니다.
-   (또는 이 저장소의 `index.html`을 내려받아 브라우저로 열어도 됩니다.)
+점검이 끝나면 파일 두 개가 만들어집니다.
+
+| 파일 | 용도 |
+|---|---|
+| `scan_report.html` | **더블클릭하면 바로 열리는 결과 화면** (점수, 위험 이유, 해결 명령어) |
+| `scan_result.json` | 결과 데이터 원본 |
+
+1. SSH 창의 **파일 다운로드**에 `/home/내아이디/scan_report.html`을 넣어 내려받습니다.
+2. 내려받은 파일을 더블클릭하면 브라우저에서 결과 화면이 열립니다.
 3. 위험 항목을 고친 뒤 다시 실행해서 ✅로 바뀌는지 확인합니다.
 
-파일은 브라우저 안에서만 읽고, 어디에도 전송되지 않습니다.
+`scan_report.html`을 만들려면 서버가 인터넷에 연결되어 있어야 합니다. 만들지 못했다면
+[결과 보기 페이지](https://yuhawsu.github.io/elementary_server_check/)에 `scan_result.json`을 직접 올리면 됩니다.
+결과 파일은 브라우저 안에서만 읽고, 어디에도 전송되지 않습니다.
 
 ## 점검 항목
 

@@ -20,8 +20,9 @@ import shutil
 import stat
 import subprocess
 import sys
+import urllib.request
 
-VERSION = "0.2"
+VERSION = "0.3"
 
 # ---------------------------------------------------------------------------
 # 기본 설정값
@@ -726,6 +727,35 @@ def check_frontend_secrets(file_list):
 
 
 # ---------------------------------------------------------------------------
+# 보기 좋은 결과 파일(scan_report.html) 만들기
+# ---------------------------------------------------------------------------
+
+REPORT_TEMPLATE_URL = "https://raw.githubusercontent.com/yuhawsu/elementary_server_check/main/index.html"
+
+
+def load_template(source):
+    """결과 페이지(index.html)를 깃허브 주소 또는 파일 경로에서 읽어옵니다."""
+    if source.startswith(("http://", "https://")):
+        with urllib.request.urlopen(source, timeout=15) as r:
+            return r.read().decode("utf-8")
+    with open(source, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def write_report(report, path, template_source):
+    """결과를 페이지 안에 넣어, 더블클릭하면 바로 열리는 HTML을 만듭니다."""
+    html = load_template(template_source)
+    if "</head>" not in html or "EMBEDDED_RESULT" not in html:
+        raise ValueError("결과 페이지 형식이 예상과 다릅니다.")
+    # '<'를 이스케이프해서 결과 내용이 </script>로 페이지를 깨뜨리지 못하게 함
+    data = json.dumps(report, ensure_ascii=False).replace("<", "\\u003c")
+    tag = "<script>window.EMBEDDED_RESULT = " + data + ";</script>\n"
+    html = html.replace("</head>", tag + "</head>", 1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html)
+
+
+# ---------------------------------------------------------------------------
 # 실행
 # ---------------------------------------------------------------------------
 
@@ -740,6 +770,9 @@ def main():
     parser.add_argument("-o", "--output", default="scan_result.json", help="결과 파일 이름")
     parser.add_argument("--scan-dir", action="append",
                         help="프로젝트 파일을 검사할 폴더 (여러 번 지정 가능, 기본: /home /var/www 등)")
+    parser.add_argument("--report", default="scan_report.html", help="보기 좋은 결과 파일 이름")
+    parser.add_argument("--report-template", default=REPORT_TEMPLATE_URL,
+                        help="결과 페이지(index.html)의 주소 또는 파일 경로")
     args = parser.parse_args()
 
     is_root = hasattr(os, "geteuid") and os.geteuid() == 0
@@ -798,7 +831,13 @@ def main():
     for c in checks:
         print(f"{icon[c['status']]} [{c['id']}] {c['detail']}")
     print(f"\n결과: 위험 {summary['fail']} / 주의 {summary['warn']} / 안전 {summary['pass']}")
-    print(f"📄 '{args.output}' 파일을 웹 페이지에 올리면 자세한 설명과 해결 방법을 볼 수 있습니다.")
+    try:
+        write_report(report, args.report, args.report_template)
+        home = os.path.abspath(args.report)
+        print(f"📊 결과 화면: '{home}'")
+        print("   SSH 창의 [파일 다운로드]에 위 경로를 넣어 받은 뒤, 더블클릭하면 브라우저에서 바로 열립니다.")
+    except Exception:  # noqa: BLE001
+        print(f"📄 결과 화면 파일은 만들지 못했습니다(인터넷 연결 확인). '{args.output}'을 결과 페이지에 직접 올려 주세요.")
 
 
 if __name__ == "__main__":

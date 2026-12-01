@@ -541,6 +541,13 @@ drop.addEventListener("drop", (e) => {
   e.preventDefault(); drop.classList.remove("over");
   loadFile(e.dataTransfer.files[0]);
 });
+
+// scan_report.html처럼 결과가 미리 들어 있으면 업로드 없이 바로 보여줌
+if (window.EMBEDDED_RESULT) {
+  document.querySelector(".sub").textContent = "서버 점검 결과입니다. 위험한 항목부터 이유와 고치는 방법을 확인하세요.";
+  try { render(window.EMBEDDED_RESULT); }
+  catch (e) { showError("내장된 결과를 읽지 못했습니다. scan_result.json을 직접 올려 주세요."); }
+}
 </script>
 </body>
 </html>
